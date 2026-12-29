@@ -1,5 +1,7 @@
 # Use an official Python runtime as a parent image
-FROM python:3.11-slim-bullseye
+FROM python:3.11-slim-trixie
+
+COPY --from=ghcr.io/astral-sh/uv:0.12.12 /uv /usr/local/bin/uv
 
 # Set the working directory in the container
 WORKDIR /MoneyPrinterTurbo
@@ -13,6 +15,9 @@ ENV PYTHONPATH="/MoneyPrinterTurbo"
 # 避免海外 runner 访问国内镜像过慢导致镜像发布长时间卡住。
 ARG DOCKER_BUILD_MIRROR=china
 ARG PIP_USE_OFFICIAL=0
+# Opt-in only for hosts with a broken IPv6 route; off by default so
+# IPv6-only networks are unaffected.
+ARG APT_FORCE_IPV4=false
 
 # 系统依赖安装需要同时满足两点：国内环境保留镜像回退能力，所有镜像均
 # 失败时必须让 Docker 构建立刻失败。旧循环最后执行的 sleep 总会返回 0，
@@ -23,13 +28,25 @@ RUN set -u; \
     write_debian_sources() { \
         main_url="$1"; \
         security_url="$2"; \
-        printf 'deb %s bullseye main\ndeb %s bullseye-updates main\ndeb %s bullseye-security main\n' \
+        rm -f /etc/apt/sources.list.d/debian.sources; \
+        printf 'deb %s trixie main\ndeb %s trixie-updates main\ndeb %s trixie-security main\n' \
             "$main_url" "$main_url" "$security_url" > /etc/apt/sources.list; \
         rm -rf /var/lib/apt/lists/*; \
     }; \
+    # Fail fast on an unreachable or very slow mirror so the fallback chain \
+    # can move to the next mirror instead of stalling the build for tens of \
+    # minutes (see apt.conf(5) for these Acquire::* options). Address-family \
+    # selection is unchanged by default (IPv6-only networks keep working); \
+    # APT_FORCE_IPV4=true opts into ForceIPv4 for broken-IPv6 hosts. \
+    APT_OPTS="-o Acquire::https::Timeout=20 -o Acquire::http::Timeout=20 -o Acquire::Retries=1"; \
+    if [ "$APT_FORCE_IPV4" = "true" ]; then \
+        APT_OPTS="$APT_OPTS -o Acquire::ForceIPv4=true"; \
+    fi; \
     install_system_dependencies() { \
-        apt-get update && \
-        apt-get install -y --no-install-recommends git ffmpeg; \
+        # Intentional word splitting: $APT_OPTS is a fixed apt option list. \
+        apt-get $APT_OPTS update && \
+        apt-get $APT_OPTS upgrade -y && \
+        apt-get $APT_OPTS install -y --no-install-recommends git ffmpeg; \
     }; \
     retry_system_dependencies() { \
         attempt=1; \
@@ -79,16 +96,21 @@ RUN set -u; \
     fi; \
     rm -rf /var/lib/apt/lists/*
 
-# Copy only the requirements.txt first to leverage Docker cache
-COPY requirements.txt ./
+# Copy dependency inputs first to reuse the Docker dependency layer
+COPY requirements.txt requirements-security.txt ./
 
 # 本地默认优先国内 PyPI 镜像；GHCR 发布使用官方 PyPI，避免海外 runner 因跨境镜像访问变慢。
-RUN if [ "$PIP_USE_OFFICIAL" = "1" ]; then \
-        pip install --no-cache-dir --retries 3 --timeout 60 -r requirements.txt; \
+RUN export UV_HTTP_TIMEOUT=60 UV_HTTP_RETRIES=3; \
+    install_python_dependencies() { \
+        uv pip install --system --no-cache --overrides requirements-security.txt \
+            "$@" -r requirements.txt 'setuptools>=82.0.1' 'wheel>=0.46.2'; \
+    }; \
+    if [ "$PIP_USE_OFFICIAL" = "1" ]; then \
+        install_python_dependencies; \
     else \
-        pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com --retries 3 --timeout 60 -r requirements.txt || \
-        pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple/ --trusted-host mirrors.tuna.tsinghua.edu.cn --retries 3 --timeout 60 -r requirements.txt || \
-        pip install --no-cache-dir --retries 3 --timeout 60 -r requirements.txt; \
+        install_python_dependencies --default-index https://mirrors.aliyun.com/pypi/simple/ || \
+        install_python_dependencies --default-index https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple/ || \
+        install_python_dependencies; \
     fi
 
 # Now copy the rest of the codebase into the image

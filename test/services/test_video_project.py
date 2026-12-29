@@ -1,15 +1,20 @@
 """Native FFmpeg scenarios plus deterministic storage/lifecycle checks."""
 
 import copy
+from collections import Counter
+from contextlib import suppress
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from app.services import video_project
 from app.services.video_project import (
     ProjectError,
     RenderCancelled,
@@ -20,8 +25,12 @@ from app.services.video_project import (
     stage_graph,
 )
 
+# A child command that never finishes on its own; the test only ends it
+# through the project's deadline or cancellation handling.
+HANGING_COMMAND = [sys.executable, "-c", "import time; time.sleep(60)"]
 
-def _media(arguments):
+
+def _media(arguments, *, cwd=None):
     subprocess.run(
         [
             "ffmpeg",
@@ -34,6 +43,7 @@ def _media(arguments):
             "1",
             *arguments,
         ],
+        cwd=cwd,
         check=True,
     )
 
@@ -90,6 +100,31 @@ def native(tmp_path):
     return project, request, revision, tmp_path
 
 
+def test_source_open_failure_closes_staged_asset(tmp_path, monkeypatch):
+    project = VideoProject(tmp_path / "project")
+    source = tmp_path / "clip.mp4"
+    source.touch()
+    assets = project.directory / "assets"
+    assets.mkdir()
+    fd, name = video_project.tempfile.mkstemp(prefix=".asset-", dir=assets)
+    monkeypatch.setattr(video_project.tempfile, "mkstemp", lambda **kwargs: (fd, name))
+
+    def fail_open(*args, **kwargs):
+        raise PermissionError("source unavailable")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+    try:
+        with pytest.raises(PermissionError, match="source unavailable"):
+            project._asset(source.name, tmp_path)
+        with pytest.raises(OSError):
+            os.fstat(fd)
+        assert not Path(name).exists()
+    finally:
+        # Also release the descriptor if the regression returns.
+        with suppress(OSError):
+            os.close(fd)
+
+
 def _builds(project):
     return {stage["key"] for stage in project.plan() if stage["action"] == "build"}
 
@@ -112,8 +147,8 @@ def _duration(path):
     )
 
 
-def _pixel(path, second):
-    raw = subprocess.check_output(
+def _frame(path, second):
+    return subprocess.check_output(
         [
             "ffmpeg",
             "-v",
@@ -131,7 +166,10 @@ def _pixel(path, second):
             "-",
         ]
     )
-    return tuple(raw[:3])
+
+
+def _pixel(path, second):
+    return tuple(_frame(path, second)[:3])
 
 
 def _audio(path):
@@ -211,6 +249,26 @@ def test_three_native_revision_scenarios(native):
     assert original["project_id"] == mixed["project_id"]
 
 
+def test_cached_render_verifies_each_artifact_once(native, monkeypatch):
+    project, _, _, _ = native
+    original = project.render()
+    verified = Counter()
+    digest = video_project._digest
+
+    def count_artifact_digest(path):
+        if path.is_relative_to(project.directory / "artifacts"):
+            verified[path] += 1
+        return digest(path)
+
+    monkeypatch.setattr(video_project, "_digest", count_artifact_digest)
+    reused = project.render()
+
+    assert reused["export"] == original["export"]
+    assert all(stage["reused"] for stage in reused["stages"].values())
+    assert len(verified) == len(reused["stages"])
+    assert set(verified.values()) == {1}
+
+
 def test_integrity_and_source_snapshot(native):
     project, request, revision, root = native
     project.render()
@@ -228,6 +286,8 @@ def test_integrity_and_source_snapshot(native):
     asset.write_bytes(b"source damage")
     with pytest.raises(ProjectError, match="source snapshot"):
         project.plan()
+    with pytest.raises(ProjectError, match="source snapshot"):
+        project.render()
 
 
 def test_failed_retry_and_last_success(native):
@@ -255,12 +315,18 @@ def test_cancel_then_explicit_retry(native):
 
     with pytest.raises(RenderCancelled):
         project.render(on_stage=cancel_scene)
-    assert project.status()["state"] == "cancelled"
+    cancelled = project.status()
+    assert cancelled["state"] == "cancelled"
+    assert cancelled["failed_stage"] == "opening:scene"
     assert project.metadata()["last_successful_export"] is None
     with pytest.raises(ProjectError, match="explicit --retry"):
         project.render()
-    assert project.render(retry=True)["state"] == "succeeded"
-    assert project.status()["stages"]["opening:audio"]["reused"]
+    retried = project.render(retry=True)
+    assert retried["state"] == "succeeded"
+    assert "failed_stage" not in retried
+    status = project.status()
+    assert "failed_stage" not in status
+    assert status["stages"]["opening:audio"]["reused"]
 
 
 def test_stale_revision_cannot_promote(native):
@@ -329,6 +395,63 @@ def test_settings_validation(settings):
         RenderSettings.parse(settings)
 
 
+@pytest.mark.parametrize("with_bom", ["manifest", "preset"])
+def test_revise_reads_utf8_bom_in_user_json(tmp_path, monkeypatch, with_bom):
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    manifest = tmp_path / "manifest.json"
+    preset = tmp_path / "preset.json"
+    request = {
+        "project_id": "demo",
+        "scenes": [{"id": "opening", "footage": "clip.mp4"}],
+    }
+    manifest.write_text(
+        json.dumps(request), encoding="utf-8-sig" if with_bom == "manifest" else "utf-8"
+    )
+    preset.write_text(
+        '{"fps": 24}', encoding="utf-8-sig" if with_bom == "preset" else "utf-8"
+    )
+    project = tmp_path / "project"
+    assert main(["--project", str(project), "revise", str(manifest), "--preset", str(preset)]) == 0
+    revision = VideoProject(project).revision()
+    assert revision["project_id"] == "demo"
+    assert revision["settings"]["fps"] == 24
+
+
+def test_assembly_in_project_path_with_hash(native):
+    _, request, _, root = native
+    project = VideoProject(root / "take #2")
+    project.create_revision(request, relative_to=root)
+    output = project.render()["export"]["path"]
+    assert _pixel(output, 0.2)[0] > 200
+    assert _pixel(output, 0.9)[2] > 200
+
+
+@pytest.mark.parametrize("operation", ["move", "copy"])
+def test_project_reports_its_own_outputs_after_relocation(native, capsys, operation):
+    project, request, revision, root = native
+    project.render()
+    # The last successful export belongs to an earlier revision.
+    project.create_revision(request, relative_to=root)
+    destination = root / "relocated project"
+    if operation == "copy":
+        shutil.copytree(project.directory, destination)
+    else:
+        project.directory.rename(destination)
+
+    relocated = VideoProject(destination)
+    args = ["--project", str(destination), "status", "--revision", revision["revision_id"]]
+    assert main(args) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert len(status["scene_clips"]) == 2
+    for output in [status["export"], *status["scene_clips"]]:
+        path = Path(output["path"])
+        assert path.is_relative_to(relocated.directory / "artifacts")
+        assert video_project._digest(path) == output["sha256"]
+    latest = relocated.metadata()["last_successful_export"]
+    assert latest["path"] == status["export"]["path"]
+
+
 def test_cli_presets_compare_and_path_validation(native, capsys):
     project, request, before, root = native
     manifest = root / "input.json"
@@ -375,16 +498,13 @@ project.render(on_stage=crash)
 
 
 def test_command_deadline_and_active_cancellation(tmp_path):
-    import sys
     import time
 
     project = VideoProject(tmp_path)
     cancellation = tmp_path / "cancel.json"
     before = time.monotonic()
     with pytest.raises(ProjectError, match="deadline"):
-        project._run(
-            [sys.executable, "-c", "import time; time.sleep(60)"], cancellation, 0.15
-        )
+        project._run(HANGING_COMMAND, cancellation, 0.15)
     assert time.monotonic() - before < 3
     timer = threading.Timer(
         0.15, lambda: _atomic_json(cancellation, {"cancelled": True})
@@ -392,9 +512,7 @@ def test_command_deadline_and_active_cancellation(tmp_path):
     timer.start()
     try:
         with pytest.raises(RenderCancelled):
-            project._run(
-                [sys.executable, "-c", "import time; time.sleep(60)"], cancellation, 30
-            )
+            project._run(HANGING_COMMAND, cancellation, 30)
     finally:
         timer.join(timeout=3)
 
@@ -420,6 +538,72 @@ def test_cli_native_render(native):
     report = json.loads(completed.stdout)
     assert report["state"] == "succeeded"
     assert Path(report["export"]["path"]).is_file()
+    assert [clip["scene_id"] for clip in report["scene_clips"]] == [
+        "opening",
+        "closing",
+    ]
+    for clip in report["scene_clips"]:
+        scene_id = clip["scene_id"]
+        assert Path(clip["path"]).is_file()
+        assert clip["sha256"] == report["stages"][f"{scene_id}:scene"]["sha256"]
+    assert _pixel(report["scene_clips"][0]["path"], 0.2)[0] > 200
+    assert _pixel(report["scene_clips"][1]["path"], 0.2)[2] > 200
+
+
+@pytest.mark.parametrize(
+    "sar,box",
+    [("2/1", "x=24:y=16:w=16:h=32"), ("1/2", "x=16:y=24:w=32:h=16")],
+)
+def test_scene_cover_preserves_display_aspect_ratio(native, sar, box):
+    project, request, _, root = native
+    source = root / "anamorphic.mp4"
+    _media(
+        [
+            "-f", "lavfi",
+            "-i", f"color=black:s=64x64:r=10:d=0.6,drawbox={box}:color=red:t=fill,setsar={sar}",
+            "-c:v", "libx264", str(source),
+        ]
+    )
+    request["scenes"][0]["footage"] = source.name
+    project.create_revision(request, relative_to=root)
+
+    scene = project.render()["scene_clips"][0]["path"]
+    frame = _frame(scene, 0.2)
+    assert len(frame) == 64 * 64 * 3
+    red_pixels = [(i % 64, i // 64) for i, red in enumerate(frame[::3]) if red > 180]
+    xs, ys = zip(*red_pixels)
+    assert (min(xs), min(ys), max(xs), max(ys)) == (16, 16, 47, 47)
+
+
+def test_unmixed_export_reused_until_music_is_audible(native):
+    project, request, _, root = native
+    silent = copy.deepcopy(request)
+    del silent["bgm"]
+    first = project.create_revision(silent, relative_to=root)
+    first_export = project.render()["export"]
+
+    silent["settings"]["bgm_volume"] = 0.75
+    project.create_revision(silent, relative_to=root)
+    assert not _builds(project)
+
+    muted = copy.deepcopy(request)
+    muted["settings"]["bgm_volume"] = 0
+    for track in ("music.wav", "music2.wav"):
+        muted["bgm"] = track
+        current = project.create_revision(muted, relative_to=root)
+        changes = project.compare(first["revision_id"], current["revision_id"])
+        assert all(item["change"] == "unchanged" for item in changes)
+        assert not _builds(project)
+        result = project.render()
+        assert result["stages"]["export"]["reused"]
+        assert result["export"]["path"] == first_export["path"]
+
+    muted["settings"]["bgm_volume"] = 0.75
+    project.create_revision(muted, relative_to=root)
+    assert _builds(project) == {"export"}
+    mixed = project.render()
+    assert not mixed["stages"]["export"]["reused"]
+    assert _audio(mixed["export"]["path"]) != _audio(first_export["path"])
 
 
 def test_order_and_render_settings_invalidation(native):
@@ -526,6 +710,80 @@ def test_different_silent_durations_do_not_collide(native):
     assert 1.45 <= _duration(rendered["export"]["path"]) <= 1.65
 
 
+@pytest.mark.parametrize("offset", ["0.4", "0.8"])
+def test_scene_starts_at_first_picture_when_source_audio_starts_earlier(native, offset):
+    project, request, _, root = native
+    source = root / "delayed-video.mp4"
+    _media(
+        [
+            "-itsoffset", offset, "-i", str(root / "red.mp4"),
+            "-i", str(root / "voice.wav"),
+            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", str(source),
+        ]
+    )
+    request.pop("bgm")
+    request["scenes"] = [{"id": "shot", "footage": source.name, "duration": 0.6}]
+    project.create_revision(request, relative_to=root)
+    rendered = project.render()
+
+    scene = rendered["scene_clips"][0]["path"]
+    frames = json.loads(
+        subprocess.check_output(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "frame=pts_time", "-of", "json", scene,
+            ]
+        )
+    )["frames"]
+    assert [float(frame["pts_time"]) for frame in frames] == pytest.approx(
+        [0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    )
+    assert _pixel(rendered["export"]["path"], 0.5)[0] > 200
+
+
+@pytest.mark.parametrize(("samples", "fps"), [(5760, 10), (9600, 10), (3200, 30)])
+def test_short_narrated_scene_keeps_video_through_the_frame_boundary(native, samples, fps):
+    project, request, _, root = native
+    _media(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000",
+            "-af",
+            f"atrim=end_sample={samples}",
+            str(root / "short-voice.wav"),
+        ]
+    )
+    request["scenes"][0]["audio"] = "short-voice.wav"
+    request["settings"]["fps"] = fps
+    request.pop("bgm")
+    project.create_revision(request, relative_to=root)
+    rendered = project.render()
+
+    def streams(path):
+        output = json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe", "-v", "error", "-show_entries",
+                    "stream=codec_type,duration,nb_frames", "-of", "json", path,
+                ],
+                text=True,
+            )
+        )
+        return {stream["codec_type"]: stream for stream in output["streams"]}
+
+    short = streams(rendered["scene_clips"][0]["path"])
+    scene_duration = 2 / fps
+    assert int(short["video"]["nb_frames"]) == 2
+    assert float(short["video"]["duration"]) == pytest.approx(scene_duration, abs=1e-6)
+    assert float(short["audio"]["duration"]) == pytest.approx(scene_duration, abs=1e-6)
+
+    export = streams(rendered["export"]["path"])["video"]
+    assert float(export["duration"]) == pytest.approx(scene_duration + 0.6, abs=1e-6)
+    assert int(export["nb_frames"]) == 2 + int(0.6 * fps)
+
+
 def test_local_reference_playlist_rejected_as_prepared_footage(native):
     project, request, original, root = native
     segment = root / "mutable.ts"
@@ -558,11 +816,13 @@ def test_dash_external_segments_cannot_escape_source_snapshot(native):
                 "libx264",
                 "-f",
                 "dash",
-                str(dash),
-            ]
+                dash.name,
+            ],
+            cwd=root,
         )
 
     segments("red")
+    assert list(root.glob("*.m4s")), "expected DASH segments beside the manifest"
     text = dash.read_text()
     text = re.sub(
         r'(initialization|media)="([^"]+)"',

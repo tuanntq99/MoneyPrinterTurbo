@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from app.config import config
-from app.services import voice
+from app.providers.tts import azure as azure_provider
 
 
 @pytest.mark.parametrize("outcome,strict,nested", [("completed", True, False), ("completed", True, True), ("completed", False, False), ("cancelled", False, False), ("error", False, False), ("empty", False, False)])
@@ -25,7 +25,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
         output.write_bytes(previous)
     configured = []
     open_outputs = set()
-    real_remove = voice.os.remove
+    real_remove = azure_provider.os.remove
 
     def remove_after_sdk_release(path):
         assert str(path) not in open_outputs, "SDK still owns the staged output"
@@ -75,7 +75,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
                 if outcome == "error":
                     raise OSError("controlled SDK failure after writing partial bytes")
                 if self.callback and outcome == "completed":
-                    self.callback(SimpleNamespace(text="Hello", duration=timedelta(seconds=0.2), audio_offset=0))
+                    self.callback(SimpleNamespace(text="Hello", duration=timedelta(seconds=0.2), audio_offset=0, boundary_type="word"))
                 return SimpleNamespace(reason="cancelled" if outcome == "cancelled" else "completed", cancellation_details=SimpleNamespace(reason="error", error_details="fixture"))
             return SimpleNamespace(get=get)
 
@@ -84,6 +84,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
     sdk.SpeechConfig = SpeechConfig
     sdk.SpeechSynthesizer = Synthesizer
     sdk.SessionEventArgs = object
+    sdk.SpeechSynthesisBoundaryType = SimpleNamespace(Word="word", Punctuation="punctuation")
     sdk.PropertyId = SimpleNamespace(SpeechServiceResponse_RequestWordBoundary="word")
     sdk.SpeechSynthesisOutputFormat = SimpleNamespace(Audio48Khz192KBitRateMonoMp3="mp3")
     sdk.ResultReason = SimpleNamespace(SynthesizingAudioCompleted="completed", Canceled="cancelled")
@@ -92,8 +93,8 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
     cognitive = ModuleType("azure.cognitiveservices")
     azure.cognitiveservices = cognitive
     cognitive.speech = sdk
-    with patch.object(voice.os, "remove", side_effect=remove_after_sdk_release), patch.dict(sys.modules, {"azure": azure, "azure.cognitiveservices": cognitive, "azure.cognitiveservices.speech": sdk}), patch.dict(config.azure, {"speech_key": "fixture", "speech_region": "fixture"}):
-        result = voice.azure_tts_v2("Hello", "en-US-AriaNeural-V2", str(output))
+    with patch.object(azure_provider.os, "remove", side_effect=remove_after_sdk_release), patch.dict(sys.modules, {"azure": azure, "azure.cognitiveservices": cognitive, "azure.cognitiveservices.speech": sdk}), patch.dict(config.azure, {"speech_key": "fixture", "speech_region": "fixture"}):
+        result = azure_provider.azure_tts_v2("Hello", "en-US-AriaNeural-V2", str(output))
     if outcome == "completed":
         assert result is not None
         assert result.subs == ["Hello"]

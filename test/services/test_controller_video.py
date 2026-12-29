@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import os
 import shutil
 import tempfile
@@ -10,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import redis
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import asgi
 from app.config import config
@@ -19,10 +21,12 @@ from app.controllers.v1 import video as video_controller
 from app.models import const
 from app.models.exception import HttpException
 from app.models.schema import (
+    MaterialInfo,
     TaskDeletionResponse,
     TaskListResponse,
     TaskQueryResponse,
     TaskVideoRequest,
+    VideoParams,
 )
 from app.services import material_upload
 from app.services import state as sm
@@ -86,6 +90,66 @@ class TestVideoControllerHelpers(unittest.TestCase):
             {"name": "photo.PNG", "size": 5, "file": "photo.PNG"}
         ])
 
+    def test_local_material_list_keeps_only_the_uploaded_photo_after_processing(self):
+        photo = BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6  # A phone photo that needs an upright copy before rendering.
+        Image.new("RGB", (640, 480), "blue").save(photo, "JPEG", exif=exif)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(config.app, {"api_key": ""}),
+            patch.object(utils, "storage_dir", return_value=directory),
+        ):
+            client = TestClient(asgi.app)
+            endpoint = "/api/v1/video_materials"
+            upload = client.post(
+                endpoint, files={"file": ("photo.jpg", photo.getvalue(), "image/jpeg")}
+            )
+            self.assertEqual(upload.status_code, 200)
+            source = upload.json()["data"]["file"]
+            params = VideoParams(
+                video_subject="photo",
+                video_source="local",
+                video_clip_duration=1,
+                video_materials=[MaterialInfo(provider="local", url=source)],
+            )
+            (clip,) = video_controller.tm.get_video_materials("photo", params, [], 1)
+            response = client.get(endpoint)
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                [item["file"] for item in response.json()["data"]["files"]], [source]
+            )
+            self.assertTrue(Path(clip).is_file())
+            self.assertTrue(list(Path(directory).glob("*.sanitized.png")))
+
+    def test_local_material_list_distinguishes_render_names_from_user_files(self):
+        digest, duration = "a" * 64, "b" * 16
+        rendered = [
+            f"{digest}.zoom-{duration}.mp4",  # Before smooth zoom.
+            f"{digest}.zoom-smooth-1080x1920-{duration}.mp4",
+            f"{digest}.static-1080x810-{duration}.mp4",
+            f"{digest}.static-{duration}.mp4",
+        ]
+        originals = [
+            "photo.sanitized.png",
+            f"{digest}.png",
+            f"{digest}.mp4",
+            f"scene.zoom-smooth-{duration}.mp4",
+            f"{digest}.static-take.mp4",
+            f"{digest}.static-preview-{duration}.mp4",
+            f"{digest}.pan-{duration}.mp4",
+            f"{digest}.zoom-1080x1920-{duration}.mp4",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            for name in rendered + originals:
+                (Path(directory) / name).write_bytes(b"media")
+            with patch.object(utils, "storage_dir", return_value=directory):
+                response = video_controller.get_video_materials_list(self._request())
+            self.assertEqual(
+                [item["file"] for item in response["data"]["files"]], sorted(originals)
+            )
+
     def test_fastapi_startup_recovers_interrupted_cross_posts(self):
         """API 进程启动时必须执行一次发布遗留状态恢复。"""
         from app.services import task as task_service
@@ -94,11 +158,9 @@ class TestVideoControllerHelpers(unittest.TestCase):
 
             async def run_lifespan():
                 async with asgi.application_lifespan(asgi.app):
-                    pass
+                    recover.assert_called_once_with()
 
             asyncio.run(run_lifespan())
-
-        recover.assert_called_once_with()
 
     def test_fastapi_startup_resumes_persisted_redis_queue(self):
         """A restart must dispatch queued Redis work before serving requests."""
@@ -110,15 +172,18 @@ class TestVideoControllerHelpers(unittest.TestCase):
         with (
             patch.object(video_controller, "task_manager", manager),
             patch.object(manager, "check_queue") as check_queue,
+            patch.object(manager, "start_queue_dispatcher") as start_dispatcher,
+            patch.object(manager, "stop_queue_dispatcher") as stop_dispatcher,
             patch.object(task_service, "recover_interrupted_cross_posts"),
         ):
             async def run_lifespan():
                 async with asgi.application_lifespan(asgi.app):
-                    pass
+                    self.assertEqual(check_queue.call_count, 2)
 
             asyncio.run(run_lifespan())
 
-        self.assertEqual(check_queue.call_count, 2)
+        start_dispatcher.assert_called_once_with()
+        stop_dispatcher.assert_called_once_with()
 
     def test_sanitize_upload_filename_rejects_empty_name(self):
         """空文件名和目录占位符不能进入服务端存储路径。"""
@@ -544,6 +609,89 @@ class TestVideoControllerTasks(unittest.TestCase):
         self.assertEqual(response["status"], 200)
         delete_task.assert_called_once_with("completed-task")
 
+    def test_delete_refuses_task_whose_directory_a_worker_still_holds(self):
+        """A failed task whose worker process is only paused stays undeletable."""
+        failed_task = {
+            "task_id": "paused-worker-task",
+            "state": const.TASK_STATE_FAILED,
+            "progress": 30,
+            "failed_stage": "worker",
+        }
+
+        with (
+            patch.object(
+                video_controller.sm.state, "get_task", return_value=failed_task
+            ),
+            patch.object(
+                video_controller.tm, "is_task_directory_held", return_value=True
+            ),
+            patch.object(video_controller.shutil, "rmtree") as rmtree,
+            patch.object(video_controller.sm.state, "delete_task") as delete_task,
+        ):
+            with self.assertRaises(HttpException) as raised:
+                video_controller.delete_video(
+                    self._request(), task_id="paused-worker-task"
+                )
+
+        self.assertEqual(raised.exception.status_code, 409)
+        rmtree.assert_not_called()
+        delete_task.assert_not_called()
+
+    def test_delete_with_an_unusable_lock_depends_on_the_lock_file(self):
+        """A lock this process cannot open blocks deletion only if its file exists."""
+        failed_task = {
+            "task_id": "unlockable-task",
+            "state": const.TASK_STATE_FAILED,
+            "progress": 0,
+            "failed_stage": "worker",
+        }
+
+        for lock_file_exists, expected_status in ((False, 200), (True, 409)):
+            with (
+                self.subTest(lock_file_exists=lock_file_exists),
+                tempfile.TemporaryDirectory() as storage,
+            ):
+
+                def refused_lock(lock_file):
+                    # No worker runs a task without holding this file, so a
+                    # missing file means no worker; an existing one may be held.
+                    if lock_file_exists:
+                        Path(lock_file).parent.mkdir(exist_ok=True)
+                        Path(lock_file).touch()
+                    lock = MagicMock()
+                    lock.acquire.side_effect = PermissionError(
+                        errno.EACCES, "Permission denied", lock_file
+                    )
+                    return lock
+
+                with (
+                    patch.object(
+                        video_controller.utils,
+                        "storage_dir",
+                        side_effect=lambda sub_dir="", create=False: os.path.join(
+                            storage, sub_dir
+                        ),
+                    ),
+                    patch.object(
+                        video_controller.tm, "FileLock", side_effect=refused_lock
+                    ),
+                    patch.object(
+                        video_controller.sm.state, "get_task", return_value=failed_task
+                    ),
+                    patch.object(
+                        video_controller.sm.state, "delete_task"
+                    ) as delete_task,
+                ):
+                    try:
+                        status = video_controller.delete_video(
+                            self._request(), task_id="unlockable-task"
+                        )["status"]
+                    except HttpException as exc:
+                        status = exc.status_code
+
+                self.assertEqual(status, expected_status)
+                self.assertEqual(delete_task.call_count, int(expected_status == 200))
+
     def test_get_and_delete_missing_task_return_404(self):
         """查询或删除未知任务都应返回一致的 404，而不是空成功响应。"""
         with patch.object(video_controller.sm.state, "get_task", return_value=None):
@@ -674,6 +822,42 @@ class TestVideoControllerDeleteHTTP(unittest.TestCase):
             shutil.rmtree(task_dir, ignore_errors=True)
 
         self.assertEqual(lookup_response.status_code, 404)
+
+    def test_delete_failed_task_when_the_lock_directory_cannot_be_created(self):
+        """A storage root that is not writable must not turn deletion into a 500."""
+
+        task_id = "http-delete-unlockable-task"
+        task_dir = utils.task_dir(task_id)
+        Path(task_dir, "script.json").write_text("{}", encoding="utf-8")
+        # What a queue worker leaves behind when it could not lock the task.
+        sm.state.update_task(
+            task_id,
+            state=const.TASK_STATE_FAILED,
+            failed_stage="worker",
+            error="cannot lock the task directory",
+        )
+        lock_directory = video_controller.tm.task_lock_directory()
+        makedirs = os.makedirs
+
+        def refusing_makedirs(name, *args, **kwargs):
+            # Root ignores chmod, so raise what a read-only storage root does.
+            if os.fspath(name) == lock_directory:
+                raise PermissionError(errno.EACCES, "Permission denied", lock_directory)
+            return makedirs(name, *args, **kwargs)
+
+        client = TestClient(asgi.app, raise_server_exceptions=False)
+        try:
+            with patch.object(os, "makedirs", refusing_makedirs):
+                response = client.delete(f"/api/v1/tasks/{task_id}")
+                lookup_response = client.get(f"/api/v1/tasks/{task_id}")
+            directory_left = os.path.exists(task_dir)
+        finally:
+            shutil.rmtree(task_dir, ignore_errors=True)
+            sm.state.delete_task(task_id)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(lookup_response.status_code, 404)
+        self.assertFalse(directory_left)
 
 
 class TestVideoControllerFiles(unittest.TestCase):

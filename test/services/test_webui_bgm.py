@@ -13,7 +13,8 @@ from streamlit.testing.v1 import AppTest
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config import config
-from app.services import bgm, elevenlabs_music, sonilo, voice
+from app.providers.tts import elevenlabs
+from app.services import bgm, elevenlabs_music, sonilo
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -207,6 +208,32 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
             self.assertEqual(test_ui["preset_song"], restored_song.name)
             self.assertEqual(len(app.get("audio")), 1)
             self.assertEqual([str(item.value) for item in app.exception], [])
+
+    def test_task_restore_keeps_the_original_music_prompt_and_file(self):
+        """Saved page settings must not replace the restored prompt or file."""
+        cases = (
+            ("sonilo", "video_music_prompt", "sonilo_bgm_prompt_input"),
+            ("elevenlabs", "video_music_prompt", "elevenlabs_music_prompt_input"),
+            ("useapi", "video_music_prompt", "useapi_music_prompt_input"),
+            ("custom", "bgm_file", "custom_bgm_file_input"),
+        )
+        for bgm_type, param, widget_key in cases:
+            test_ui = dict(config.ui, language="en", bgm_type="random")
+            with (
+                self.subTest(bgm_type=bgm_type),
+                patch.object(config, "ui", test_ui),
+                patch.object(config, "try_save_config", return_value=True),
+            ):
+                app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
+                app.session_state["ui_language"] = "en"
+                app.session_state["task_restore_payload"] = {
+                    "task_id": "bgm-restore-test",
+                    "params": {"bgm_type": bgm_type, param: "from-the-task.mp3"},
+                }
+                app.run()
+
+                restored = self._widget_by_key(app.text_input, widget_key)
+                self.assertEqual(restored.value, "from-the-task.mp3")
 
     def test_missing_preset_song_does_not_interrupt_the_page(self):
         """枚举后文件失效时应显示提示，并且不能创建损坏的播放器。"""
@@ -431,6 +458,7 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
                     patch.object(config, "save_config"),
                 ):
                     app = self._open_elevenlabs_bgm_panel(locale)
+                    self._widget_by_key(app.button, "configure_elevenlabs_music").click().run()
 
                 api_key_input = self._widget_by_key(
                     app.text_input, "elevenlabs_api_key_input"
@@ -441,7 +469,7 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
                 self.assertEqual(api_key_input.value, "saved-elevenlabs-key")
                 self.assertEqual(
                     api_key_input.label,
-                    self._translation(locale, "ElevenLabs Music API Key"),
+                    self._translation(locale, "ElevenLabs API Key"),
                 )
                 self.assertIn(
                     "elevenlabs.io/app/settings/api-keys",
@@ -465,18 +493,18 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
             patch.object(config, "elevenlabs", test_config),
             patch.object(config, "ui", test_ui),
             patch.object(config, "save_config"),
-            patch.object(voice, "get_elevenlabs_voices", return_value=[]),
+            patch.object(elevenlabs, "get_elevenlabs_voices", return_value=[]),
         ):
             app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
             app.session_state["ui_language"] = "en"
             app.run()
-            self._widget_by_key(
-                app.selectbox, "tts_server_select"
-            ).set_value("elevenlabs").run()
+            app.session_state["tts_server_select_en"] = "elevenlabs"
+            app.run()
             self._widget_by_key(
                 app.selectbox, "bgm_type_select"
             ).set_value("elevenlabs").run()
 
+            self._widget_by_key(app.button, "configure_elevenlabs_music").click().run()
             shared_inputs = [
                 item
                 for item in app.text_input

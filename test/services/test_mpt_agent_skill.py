@@ -1,4 +1,3 @@
-import ast
 import importlib.util
 import io
 import json
@@ -13,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY
+from app.providers.material.registry import CLI_VIDEO_SOURCES
 
 
 SKILL_SCRIPT = (
@@ -36,6 +36,7 @@ volcengine_seedance_api_key = ""
 ofox_api_key = ""
 metaso_minimax_api_key = ""
 muapi_api_key = ""
+useapi_api_token = ""
 infistar_video_api_key = ""
 jalapeno_api_key = ""
 jalapeno_video_api_key = ""
@@ -202,6 +203,7 @@ class TestMptAgentSkill(unittest.TestCase):
             seedance_key = "secret-ark-key"
             metaso_key = "secret-metaso-key"
             muapi_key = "secret-muapi-key"
+            useapi_token = "secret-useapi-token"
 
             with patch.dict(
                 os.environ,
@@ -212,6 +214,7 @@ class TestMptAgentSkill(unittest.TestCase):
                     "MPT_VOLCENGINE_ARK_API_KEY": seedance_key,
                     "MPT_METASO_MINIMAX_API_KEY": metaso_key,
                     "MPT_MUAPI_API_KEY": muapi_key,
+                    "MPT_USEAPI_TOKEN": useapi_token,
                 },
                 clear=True,
             ), redirect_stdout(output):
@@ -226,6 +229,8 @@ class TestMptAgentSkill(unittest.TestCase):
             )
             self.assertIn(f'metaso_minimax_api_key = "{metaso_key}"', config)
             self.assertIn(f'muapi_api_key = "{muapi_key}"', config)
+            self.assertIn(f'useapi_api_token = "{useapi_token}"', config)
+            self.assertNotIn(useapi_token, output.getvalue())
             self.assertNotIn(llm_key, output.getvalue())
             self.assertNotIn(pexels_key, output.getvalue())
             self.assertNotIn(seedance_key, output.getvalue())
@@ -459,29 +464,73 @@ class TestMptAgentSkill(unittest.TestCase):
         )
         self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", text)
 
+    def test_pixelrouter_requires_key_and_charge_confirmation(self):
+        args = ["--video-source", "pixelrouter"]
+        flag = "--confirm-pixelrouter-charge"
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(os.environ, {}, clear=True):
+            path = Path(temp_dir) / "config.toml"
+            config = MINIMAL_CONFIG.replace('moonshot_api_key = ""', 'moonshot_api_key = "configured"')
+            path.write_text(config, encoding="utf-8")
+            _, missing = mpt_agent.missing_config(path, args)
+            self.assertEqual(missing, ["pixelrouter_api_key", "confirm_pixelrouter_charge"])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = mpt_agent.report_missing_config("moonshot", missing)
+            self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+            self.assertIn(f"PIXELROUTER_CHARGE_CONFIRMATION_REQUIRED={flag}", output.getvalue())
+            os.environ["PIXELROUTER_API_KEY"] = "configured"
+            self.assertEqual(mpt_agent.missing_config(path, args)[1], ["confirm_pixelrouter_charge"])
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+            del os.environ["PIXELROUTER_API_KEY"]
+            path.write_text(config + '\npixelrouter_api_key = "configured"\n', encoding="utf-8")
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+
+    def test_martllm_requires_key_and_charge_confirmation(self):
+        args = ["--video-source", "martllm"]
+        flag = "--confirm-martllm-charge"
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(os.environ, {}, clear=True):
+            path = Path(temp_dir) / "config.toml"
+            config = MINIMAL_CONFIG.replace('moonshot_api_key = ""', 'moonshot_api_key = "configured"')
+            path.write_text(config, encoding="utf-8")
+            _, missing = mpt_agent.missing_config(path, args)
+            self.assertEqual(missing, ["martllm_api_key", "confirm_martllm_charge"])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = mpt_agent.report_missing_config("moonshot", missing)
+            self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+            self.assertIn(f"MARTLLM_CHARGE_CONFIRMATION_REQUIRED={flag}", output.getvalue())
+            os.environ["MARTLLM_API_KEY"] = "configured"
+            self.assertEqual(mpt_agent.missing_config(path, args)[1], ["confirm_martllm_charge"])
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+            del os.environ["MARTLLM_API_KEY"]
+            path.write_text(config + '\nmartllm_api_key = "configured"\n', encoding="utf-8")
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+
+    def test_loopling_requires_key_and_charge_confirmation(self):
+        args = ["--video-source", "loopling"]
+        flag = "--confirm-loopling-charge"
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(os.environ, {}, clear=True):
+            path = Path(temp_dir) / "config.toml"
+            config = MINIMAL_CONFIG.replace('moonshot_api_key = ""', 'moonshot_api_key = "configured"')
+            path.write_text(config, encoding="utf-8")
+            _, missing = mpt_agent.missing_config(path, args)
+            self.assertEqual(missing, ["loopling_api_key", "confirm_loopling_charge"])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = mpt_agent.report_missing_config("moonshot", missing)
+            self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+            self.assertIn("LOOPLING_API_KEY_ENV=MPT_LOOPLING_API_KEY", output.getvalue())
+            self.assertIn(f"LOOPLING_CHARGE_CONFIRMATION_REQUIRED={flag}", output.getvalue())
+            os.environ["LOOPLING_API_KEY"] = "configured"
+            self.assertEqual(mpt_agent.missing_config(path, args)[1], ["confirm_loopling_charge"])
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+            del os.environ["LOOPLING_API_KEY"]
+            path.write_text(config + '\nloopling_api_key = "configured"\n', encoding="utf-8")
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+
     def test_supported_sources_match_the_cli_video_source_list(self):
-        """helper 的来源白名单必须与 cli.py 的 _CLI_VIDEO_SOURCES 同一集合。
-
-        脚本里手抄的这份清单曾经漏掉 wavespeed：CLI 接受该来源，helper 却报
-        "unsupported video source"。期望值从权威常量推导，新增来源时会先失败。
-        """
-        tree = ast.parse(
-            (SKILL_SCRIPT.parents[2] / "cli.py").read_text(encoding="utf-8")
-        )
-        cli_sources = None
-        for node in tree.body:
-            if not isinstance(node, ast.Assign):
-                continue
-            if any(
-                isinstance(target, ast.Name)
-                and target.id == "_CLI_VIDEO_SOURCES"
-                for target in node.targets
-            ):
-                cli_sources = set(ast.literal_eval(node.value))
-                break
-
-        self.assertIsNotNone(cli_sources)
-        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), cli_sources)
+        """独立 helper 的来源白名单必须与 CLI 使用的注册集合一致。"""
+        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), set(CLI_VIDEO_SOURCES))
 
     def test_seedance_source_requires_key_and_explicit_charge_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -623,6 +672,180 @@ class TestMptAgentSkill(unittest.TestCase):
                 _, missing = mpt_agent.missing_config(
                     config_path,
                     ["--video-source", "muapi", "--confirm-muapi-charge"],
+                )
+            self.assertEqual(missing, [])
+
+    def test_useapi_source_requires_its_own_token_and_charge_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ),
+                encoding="utf-8",
+            )
+
+            with patch.dict(os.environ, {}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "useapi"]
+                )
+            self.assertEqual(missing, ["useapi_api_token", "confirm_useapi_charge"])
+
+            config_path.write_text(
+                config_path.read_text(encoding="utf-8").replace(
+                    'useapi_api_token = ""', 'useapi_api_token = "configured"'
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                _, confirmed_missing = mpt_agent.missing_config(
+                    config_path,
+                    ["--video-source", "useapi", "--confirm-useapi-charge"],
+                )
+            self.assertEqual(confirmed_missing, [])
+
+    def test_useapi_image_source_requires_the_shared_token_only(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "useapi_image"]
+                )
+            self.assertEqual(missing, ["useapi_api_token"])
+            with patch.dict(os.environ, {"USEAPI_TOKEN": "env-token"}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "useapi_image"]
+                )
+            self.assertEqual(missing, [])
+
+    def test_useapi_kling_image_model_requires_charge_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ).replace(
+                    'useapi_api_token = ""',
+                    'useapi_api_token = "configured"\n'
+                    'useapi_image_model = "kling-omni-image-v3"',
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "useapi_image"]
+                )
+                self.assertEqual(missing, ["confirm_useapi_charge"])
+                _, missing = mpt_agent.missing_config(
+                    config_path,
+                    ["--video-source", "useapi_image", "--confirm-useapi-charge"],
+                )
+                self.assertEqual(missing, [])
+
+    def test_paid_useapi_audio_requires_charge_confirmation(self):
+        music = ["--bgm-type", "useapi"]
+        paid_voice = ["--voice-name", "useapi-vids:Holt"]
+        free_music = 'useapi_music_model = "acemusic:ace-step-1.5-xl"\n'
+        cases = (
+            (paid_voice, "", True),
+            (["--voice-name=useapi-minimax:1"], "", True),
+            (["--voice-name", "useapi-mureka:1", "--stop-at", "audio"], "", True),
+            (music, "", True),
+            ([*paid_voice, *music], free_music, True),
+            (["--voice-name", "useapi-kling:voice_1"], "", False),
+            (music, free_music, False),
+            ([*music, "--bgm-volume", "0"], "", False),
+            ([*music, "--stop-at", "audio"], "", False),
+            ([*paid_voice, "--stop-at", "script"], "", False),
+            ([*paid_voice, "--custom-audio-file", "voice.mp3"], "", False),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            for cli_args, extra_config, needs_confirmation in cases:
+                with self.subTest(cli_args=cli_args, extra_config=extra_config):
+                    config_path.write_text(
+                        MINIMAL_CONFIG.replace(
+                            'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                        )
+                        .replace("pexels_api_keys = []", 'pexels_api_keys = ["key"]')
+                        .replace(
+                            'useapi_api_token = ""', 'useapi_api_token = "configured"'
+                        )
+                        + extra_config,
+                        encoding="utf-8",
+                    )
+                    _, missing = mpt_agent.missing_config(config_path, cli_args)
+                    self.assertEqual(
+                        missing,
+                        ["confirm_useapi_charge"] if needs_confirmation else [],
+                    )
+                    _, missing = mpt_agent.missing_config(
+                        config_path, [*cli_args, "--confirm-useapi-charge"]
+                    )
+                    self.assertEqual(missing, [])
+
+    def test_free_useapi_audio_matches_the_application(self):
+        # The helper runs without application dependencies, so it keeps a copy.
+        from app.services import useapi_audio_billing
+
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_VOICE_PREFIXES},
+            set(useapi_audio_billing.VOICE_LABELS),
+        )
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_FREE_VOICE_PREFIXES},
+            useapi_audio_billing.FREE_VOICE_PROVIDERS,
+        )
+        self.assertEqual(
+            mpt_agent.USEAPI_FREE_MUSIC_MODELS, useapi_audio_billing.FREE_MUSIC_MODELS
+        )
+
+    def test_clipcloud_image_source_requires_key_and_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "clipcloud_image"]
+                )
+            self.assertEqual(
+                missing, ["clipcloud_api_key", "confirm_clipcloud_charge"]
+            )
+            with patch.dict(os.environ, {"CLIPCLOUD_API_KEY": "env-key"}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path,
+                    ["--video-source", "clipcloud_image", "--confirm-clipcloud-charge"],
+                )
+            self.assertEqual(missing, [])
+
+    def test_useapi_source_accepts_provider_environment_token(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {"USEAPI_TOKEN": "environment-useapi-token"},
+                clear=True,
+            ):
+                _, missing = mpt_agent.missing_config(
+                    config_path,
+                    ["--video-source", "useapi", "--confirm-useapi-charge"],
                 )
             self.assertEqual(missing, [])
 
@@ -964,6 +1187,23 @@ class TestMptAgentSkill(unittest.TestCase):
         )
         self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", text)
 
+    def test_missing_useapi_inputs_report_token_environment_and_charge_flag(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = mpt_agent.report_missing_config(
+                "deepseek", ["useapi_api_token", "confirm_useapi_charge"]
+            )
+
+        text = output.getvalue()
+        self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+        self.assertIn(f"USEAPI_TOKEN_URL={mpt_agent.USEAPI_TOKEN_URL}", text)
+        self.assertIn("utm_source=moneyprinterturbo", mpt_agent.USEAPI_TOKEN_URL)
+        self.assertIn("USEAPI_TOKEN_ENV=MPT_USEAPI_TOKEN", text)
+        self.assertIn(
+            "USEAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-useapi-charge", text
+        )
+        self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", text)
+
     def test_custom_openai_compatible_provider_requires_connection_details(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.toml"
@@ -1084,6 +1324,39 @@ class TestMptAgentSkill(unittest.TestCase):
 
             self.assertFalse(valid)
 
+    def test_runtime_home_config_uses_cli_working_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "config.example.toml").write_text('[app]\nllm_provider = "ollama"\n', encoding="utf-8")
+            with patch.dict(os.environ, {"MPT_HOME": "relative-runtime"}):
+                config_path = mpt_agent.ensure_config(root)
+                # macOS 的临时目录可能经 /var 指向 /private/var，比较规范路径。
+                self.assertEqual(config_path, (root / "relative-runtime" / "config.toml").resolve())
+                config_path.write_text('[app]\nllm_provider = "existing"\n', encoding="utf-8")
+                self.assertEqual(mpt_agent.ensure_config(root).read_text(encoding="utf-8"), '[app]\nllm_provider = "existing"\n')
+            self.assertFalse((root / "config.toml").exists())
+
+    def test_generation_uses_runtime_home_for_output(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_id = "12345678-1234-1234-1234-123456789abc"
+            def finish_cli(command, **kwargs):
+                task_dir = root / "relative-runtime" / "storage" / "tasks" / task_id
+                task_dir.mkdir(parents=True)
+                (task_dir / "final-1.mp4").write_bytes(b"video")
+                return SimpleNamespace(returncode=0)
+            with (
+                patch.dict(os.environ, {"MPT_HOME": "relative-runtime"}),
+                patch.object(mpt_agent.shutil, "which", return_value="uv"),
+                patch.object(mpt_agent, "run_checked"),
+                patch.object(mpt_agent.uuid, "uuid4", return_value=task_id),
+                patch.object(mpt_agent.subprocess, "run", side_effect=finish_cli),
+            ):
+                result = mpt_agent.generate_video(root, "topic", [])
+                videos, task_dir, _, manifest = result[:4]
+            self.assertEqual(task_dir, (root / "relative-runtime" / "storage" / "tasks" / task_id).resolve())
+            self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["video_files"], [str(videos[0])])
+
     def test_generation_returns_only_non_empty_final_video(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -1096,6 +1369,8 @@ class TestMptAgentSkill(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
 
             with (
+                # 本用例验证默认输出目录，不能继承开发机的运行目录覆盖。
+                patch.dict(os.environ, {"MPT_HOME": ""}),
                 patch.object(mpt_agent.shutil, "which", return_value="uv"),
                 patch.object(mpt_agent, "run_checked"),
                 patch.object(mpt_agent.uuid, "uuid4", return_value=task_id),

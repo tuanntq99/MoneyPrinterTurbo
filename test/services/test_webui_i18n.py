@@ -22,6 +22,112 @@ PROVIDER_TIPS_PREFIXES = (
 # 避免把完全相同的品牌名复制十份，也避免长说明后续只更新部分语言。
 ENGLISH_FALLBACK_KEYS = frozenset(
     {
+        "Material Billing Notice Uploaded Audio",
+        "Provider Search",
+        "Restore Material Provider Unavailable",
+        "Restore TTS Provider Unavailable",
+        "Task Previous Page",
+        "LLM Batch Backend Notice",
+        "Main LLM Label",
+        "Voice Picker Label",
+        "Voice Search",
+        "Voice All Languages",
+        "Voice All Models",
+        "Voice All Types",
+        "Voice All Genders",
+        "Voice No Matches",
+        "Voice Reset Filters",
+        "Voice Native Picker",
+        "Voice Enhanced Picker",
+        "Voice Picker Assets Unavailable",
+        "Voice Custom ID",
+        "Voice Use Custom ID",
+        "Voice Picker Help",
+        "Voice Filters",
+        "Voice Locale Filter",
+        "Voice Model Filter",
+        "Voice Type Filter",
+        "Voice Gender Filter",
+        "Voice Filter All",
+        "Voice Matching Count",
+        "Voice Selection Outside Filter",
+        "Voice Type System",
+        "Voice Type Cloning",
+        "Voice Type Generation",
+        "Voice Locale zh-CN",
+        "Voice Locale zh-HK",
+        "Voice Locale zh-TW",
+        "Voice Locale en-US",
+        "Voice Locale en-GB",
+        "Voice Locale ja-JP",
+        "Voice Locale ko-KR",
+        "Voice Locale de-DE",
+        "Voice Locale fr-FR",
+        "Voice Locale es-ES",
+        "Voice Locale vi-VN",
+        "Voice Locale ru-RU",
+        "Voice Locale pt-BR",
+        "Voice Locale pt-PT",
+        "Voice Locale it-IT",
+        "Voice Locale id-ID",
+        "Voice Locale th-TH",
+        "Voice Locale tr-TR",
+        "Voice Locale ca-ES",
+        "Configure ElevenLabs",
+        "TTS No Key Required",
+        "TTS Cloud Providers",
+        "TTS Self Hosted",
+        "Preview Generated Video",
+        "Generated Video Item",
+        "Task Next Page",
+        "Task Page Summary",
+        "Task Delete Confirmation",
+        "Refresh Voice Catalog",
+        "ElevenLabs Voice Catalog Unavailable",
+        "Provider Filter",
+        "Provider All",
+        "Provider Configured",
+        "Provider In Use",
+        "Provider No Results",
+        "Provider Selection Outside Filter",
+        "Provider Official",
+        "Provider Account",
+        "Provider Gateway",
+        "Provider Local",
+        "Provider Others",
+        "Provider Setup Guide",
+        "Provider Make Active",
+        "Provider Configure First",
+        "Provider Field API Token",
+        "Provider Field Resolution",
+        "Claude CLI Not Installed",
+        "Claude CLI Unverified",
+        "Aigei",
+        "Aigei API Key",
+        "Aigei API Key Link",
+        "Aigei Asset Library Link",
+        "Aigei Billing Notice",
+        "Aigei Material Concurrency Help",
+        "Aigei Request ID",
+        "Aigei Video Keywords",
+        "Aigei Video Keywords Help",
+        "Aigei Current Keywords Are English",
+        "Aigei Regenerate Chinese Keywords",
+        "Confirm Aigei Charge",
+        "Confirm Aigei Charge Required",
+        "aigei.aspect_mismatch",
+        "aigei.sideways_content",
+        "aigei.balance",
+        "aigei.blocked",
+        "aigei.charge_changed",
+        "aigei.file_failed",
+        "aigei.invalid_key",
+        "aigei.key_required",
+        "aigei.link_failed",
+        "aigei.no_matches",
+        "aigei.quota",
+        "aigei.rate_limit",
+        "aigei.search_failed",
         "Generation Waiting In Queue",
         "Generation Preparing",
         "Generation Writing Script",
@@ -43,6 +149,9 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Generation Last Checked",
         "Generation Downloaded",
         "Generation Remote Task",
+        "Generation Copy Remote ID",
+        "Generation Remote ID Copied",
+        "Generation Remote ID Copy Failed",
         "Generation Existing Task Hint",
         "Generation Status Unavailable",
         "Generation Task Unavailable",
@@ -85,14 +194,137 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.cheaperinference",
         "llm_provider_label.requesty",
         "llm_provider_label.futureinfra",
-        "llm_provider_label.yapi",
         "llm_provider_label.opper",
         "llm_provider_label.onomeo",
         "llm_provider_label.empiriolabs",
         "llm_provider_label.runcrate",
+        "llm_provider_label.cloudgpu",
+        "llm_provider_label.cheapaimodel",
+        "llm_provider_label.uberllm",
+        "llm_provider_label.atmorouter",
+        "llm_provider_label.teamorouter",
+        "llm_provider_label.trustedrouter",
+        "llm_provider_label.llmtr",
+        "llm_provider_label.worldrouter",
+        "llm_provider_label.impact_relay",
+        "llm_provider_label.brocoding",
+        "llm_provider_label.inference_net",
+        "llm_provider_label.airub",
+        "llm_provider_label.bf16",
+        "llm_provider_label.kunavo",
+        "llm_provider_label.ruapi",
+        "llm_provider_label.infer",
+        "llm_provider_label.fluence",
+        "llm_provider_label.atlara",
+        "llm_provider_label.hopscotch",
+        "llm_provider_label.beatapi",
+        "llm_provider_label.droprouter",
+        "llm_provider_label.sidehop",
+        "llm_provider_label.gutsverse",
+        "llm_provider_label.aigrow",
+        "llm_provider_label.bullmodel",
+        "llm_provider_label.scenepond",
+        "llm_provider_label.haryai",
+        "llm_provider_label.rapid_mlx",
+        "llm_provider_label.dory2_metal",
+        "llm_provider_label.xindu",
+        "llm_provider_label.ainestra",
+        "llm_provider_label.voight",
+        "llm_provider_label.flatkey",
+        "llm_provider_label.scrokroad",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
+        "llm_provider_label.apinebula",
+        "llm_provider_label.apixo",
         "llm_provider_label.jalapeno",
+        "llm_provider_label.modelflare",
+        "llm_provider_label.hiapi",
+        "llm_provider_label.hotapi",
+        "llm_provider_label.88api",
+        "llm_provider_label.a6api",
+        "HiAPI AI Video",
+        "HiAPI Video API Key",
+        "HiAPI Video Key Help",
+        "HiAPI Video Model",
+        "HiAPI Video Specification",
+        "Confirm HiAPI Charge",
+        "Confirm HiAPI Charge Required",
+        "HiAPI video generation requires an API key",
+        "Unsupported HiAPI text-to-video model",
+        "HotAPI Video API Key",
+        "HotAPI Video Key Help",
+        "HotAPI Video Model",
+        "HotAPI Video Specification",
+        "HotAPI Video Billing Notice",
+        "HotAPI Video Billing Estimate",
+        "Confirm HotAPI Charge",
+        "Confirm HotAPI Charge Required",
+        "HotAPI video generation requires an API key",
+        "Unsupported HotAPI text-to-video model",
+        "Yir AI Video",
+        "Pixel Router AI Video",
+        "MartLLM AI Video",
+        "Yir API Key",
+        "Pixel Router API Key",
+        "MartLLM API Key",
+        "Yir API Key Help",
+        "Pixel Router API Key Help",
+        "MartLLM API Key Help",
+        "Yir Video Model",
+        "Pixel Router Video Model",
+        "MartLLM Video Model",
+        "Yir Video Specification",
+        "Pixel Router Video Specification",
+        "MartLLM Video Specification",
+        "Yir Video Billing Notice",
+        "Pixel Router Video Billing Notice",
+        "MartLLM Video Billing Notice",
+        "Confirm Yir Charge",
+        "Confirm Pixel Router Charge",
+        "Confirm MartLLM Charge",
+        "Confirm Yir Charge Required",
+        "Confirm Pixel Router Charge Required",
+        "Confirm MartLLM Charge Required",
+        "Yir video generation requires an API key",
+        "Pixel Router video generation requires an API key",
+        "MartLLM video generation requires an API key",
+        "Unsupported Yir text-to-video model",
+        "Unsupported Pixel Router text-to-video model",
+        "Unsupported MartLLM text-to-video model",
+        "MartLLM per-clip limit must be a positive number of USD",
+        "ImagineArt AI Video",
+        "ImagineArt API Key",
+        "ImagineArt API Key Help",
+        "ImagineArt Video Model",
+        "ImagineArt Video Specification",
+        "ImagineArt Video Billing Notice",
+        "Confirm ImagineArt Charge",
+        "Confirm ImagineArt Charge Required",
+        "ImagineArt video generation requires an API key",
+        "Unsupported ImagineArt text-to-video model",
+        "loopling API Key",
+        "loopling API Key Help",
+        "loopling Video Model",
+        "loopling Video Specification",
+        "loopling Billing Notice",
+        "loopling Billing Notice Without Script",
+        "Confirm loopling Charge",
+        "Confirm loopling Charge Help",
+        "Confirm loopling Charge Required",
+        "loopling video generation requires an API key",
+        "Unsupported loopling text-to-video model",
+        "BeatAPI AI Video",
+        "BeatAPI Video API Key",
+        "BeatAPI API Key Help",
+        "BeatAPI Video Model",
+        "BeatAPI Video Specification",
+        "BeatAPI Video Billing Notice",
+        "Confirm BeatAPI Charge",
+        "Confirm BeatAPI Charge Required",
+        "BeatAPI video generation requires an API key",
+        "Unsupported BeatAPI text-to-video model",
+        "Square",
+        "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
         "Jalapeno Cloud Video Help",
         "Jalapeno Cloud Video API Key",
@@ -101,13 +333,14 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Jalapeno Cloud Video Model",
         "Jalapeno Cloud Video Base URL",
         "Jalapeno Cloud Video Base URL Help",
+        "Jalapeno Cloud Video Invalid Base URL",
         "Jalapeno Cloud Video Resolution",
         "Jalapeno Cloud Video Specification",
         "Jalapeno Cloud Video Billing Notice",
+        "Jalapeno Cloud Minimum Clip Duration",
         "Confirm Jalapeno Cloud Charge",
         "Confirm Jalapeno Cloud Charge Required",
         "llm_provider_label.muse_spark",
-        "llm_provider_label.kimi_code",
         "kimi_code.oauth.login",
         "kimi_code.oauth.pending",
         "kimi_code.oauth.open_page",
@@ -160,6 +393,58 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm MuAPI Charge",
         "Confirm MuAPI Charge Help",
         "Confirm MuAPI Charge Required",
+        "useapi.net AI Video Help",
+        "useapi.net API Token",
+        "useapi.net API Token Help",
+        "useapi.net Video Model",
+        "useapi.net Video Model Help",
+        "Please Enter the useapi.net API Token",
+        "useapi.net Billing Notice",
+        "useapi.net Billing Notice Without Script",
+        "Confirm useapi.net Charge",
+        "Confirm useapi.net Charge Help",
+        "Confirm useapi.net Charge Required",
+        "useapi.net Nano Banana Images",
+        "useapi.net Nano Banana Images Help",
+        "useapi.net Image Model",
+        "useapi.net Image Model Help",
+        "ClipCloud AI Images",
+        "ClipCloud AI Images Help",
+        "ClipCloud API Key",
+        "ClipCloud API Key Help",
+        "ClipCloud Style",
+        "ClipCloud Style Help",
+        "ClipCloud Style Auto",
+        "Unsupported ClipCloud Style",
+        "ClipCloud Paid Balance",
+        "ClipCloud Price",
+        "ClipCloud Price Changed",
+        "ClipCloud Price Unknown",
+        "ClipCloud Free Images Left",
+        "ClipCloud Billing Notice",
+        "ClipCloud Billing Notice Without Script",
+        "Confirm ClipCloud Charge",
+        "Confirm ClipCloud Charge Help",
+        "Confirm ClipCloud Charge Required",
+        "Please Enter a ClipCloud Key",
+        "useapi_model_label.veo-3.1-lite-low-priority",
+        "useapi_model_label.veo-3.1-fast",
+        "useapi_model_label.veo-3.1-quality",
+        "useapi_model_label.omni-flash",
+        "useapi.net Resolution",
+        "useapi.net Resolution Help",
+        "useapi.net Upscale",
+        "useapi.net Upscale None",
+        "useapi.net Upscale Help",
+        "Modelflare AI Video",
+        "Modelflare Video Key Help",
+        "Modelflare Video API Key",
+        "Modelflare Video Base URL",
+        "Modelflare Video Model",
+        "Modelflare Video Specification",
+        "Modelflare Video Billing Notice",
+        "Confirm Modelflare Charge",
+        "Confirm Modelflare Charge Required",
         "Infistar AI Video",
         "Infistar AI Video Help",
         "Infistar Video Key Help",
@@ -175,6 +460,8 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Infistar Video Base URL",
         "Script Generation Method",
         "Script Generation Method Help",
+        "Video Script Generation Failed",
+        "Video Keywords Generation Failed",
         "Shengsuan Cloud AI Video",
         "Shengsuan Cloud AI Video Help",
         "Shengsuan Cloud API Key",
@@ -190,6 +477,8 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Stop Tracking LoomLoom Run Help",
         "Unavailable AI Video Model",
         "VoxCPM Speed Not Supported",
+        "Gemini TTS Speed Not Supported",
+        "MiMo TTS Speed Not Supported",
         "VoxCPM Reference Audio",
         "VoxCPM Reference Audio Help",
         "VoxCPM Reference Audio Notice",
@@ -218,6 +507,46 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "VoxCPM Prompt Pair Required",
         "VoxCPM Prompt Invalid",
         "None (Animation)",
+        # useapi.net voice-over and background music.
+        "useapi.net Background Music",
+        "useapi.net Background Music Help",
+        "Configure useapi.net",
+        "useapi.net Music Prompt",
+        "useapi.net Music Prompt Help",
+        "useapi.net Music Model",
+        "useapi_music_credits.flowmusic",
+        "useapi_music_credits.acemusic",
+        "useapi_music_credits.mureka",
+        "useapi_music_credits.minimax",
+        "useapi_music_credits.tempolor",
+        "useapi.net Music Prompt Shortened",
+        "useapi.net Music Prompt Too Long",
+        "useapi.net Music Multiple Videos Warning",
+        "Test useapi.net Music Connection",
+        "useapi.net Music Connection Test Succeeded",
+        "useapi.net Music Connection Test Failed",
+        "useapi.net Music Token Required",
+        "useapi.net Music Model Unavailable Option",
+        "useapi.net Music Model Unavailable",
+        "Confirm useapi.net Music Charge",
+        "Confirm useapi.net Music Charge Help",
+        "Confirm useapi.net Music Charge Required",
+        "Confirm useapi.net Voice Charge",
+        "Confirm useapi.net Voice Charge Help",
+        "Confirm useapi.net Voice Charge Required",
+        "useapi.net BGM Fallback Warning",
+        "useapi.net Voice Token Required",
+        "Kling Voices Unavailable",
+        "Kling Voice Emotion",
+        "Kling Voice Emotion Default",
+        "Google Vids Speed Not Supported",
+        "Mureka Speed Not Supported",
+        "Aniwaffle API Key",
+        "Aniwaffle Model",
+        "Aniwaffle Speed Not Supported",
+        "Aniwaffle Voices Unavailable",
+        "useapi.net MiniMax Voices Unavailable",
+        "useapi.net Mureka Voices Unavailable",
     }
 )
 FORMAT_PLACEHOLDER_PATTERN = re.compile(r"(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_]*)\}(?!\})")
@@ -346,12 +675,15 @@ class TestWebuiI18n(unittest.TestCase):
         self.assertEqual(language, "en")
 
     def test_english_locale_covers_static_webui_labels(self):
-        tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
         visitor = _TrKeyVisitor()
-        visitor.visit(tree)
+        for source in sorted((ROOT_DIR / "webui").rglob("*.py")):
+            visitor.visit(ast.parse(source.read_text(encoding="utf-8")))
 
         en_keys = set(_load_translation("en"))
 
+        from app.providers.material.registry import MATERIAL_PROVIDER_REGISTRY
+
+        visitor.keys.update(spec.label_key for spec in MATERIAL_PROVIDER_REGISTRY if spec.label_key)
         self.assertEqual(sorted(visitor.keys - en_keys), [])
 
     def test_shengsuanyun_provider_tips_keep_registration_and_model_links(self):
@@ -381,6 +713,53 @@ class TestWebuiI18n(unittest.TestCase):
                 label = _load_translation(locale)["Metaso MiniMax API Key"]
                 self.assertEqual(_markdown_urls(label), {expected_url})
 
+    def test_88api_setup_uses_signup_referral_link(self):
+        from webui.settings.llm import get_llm_provider_tips
+
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                tips = get_llm_provider_tips(
+                    "88api",
+                    locales={locale: {"Translation": _load_translation(locale)}},
+                    ui_language=locale,
+                )
+                self.assertEqual(_markdown_urls(tips), {"https://88api.net/sign-up?aff=M69i"})
+                self.assertIn("https://api.88api.net/v1", tips)
+
+    def test_hiapi_help_links_keep_tracking_and_model_filters(self):
+        from app.services import hiapi_video
+
+        provider = get_llm_provider("hiapi")
+        tracking = "utm_source=webui&utm_medium=sponsor&utm_campaign=moneyprinterturbo"
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                translations = _load_translation(locale)
+                tips = translations[provider.tips_key].format(
+                    api_key_url=provider.api_key_url,
+                    default_base_url=provider.default_base_url,
+                    default_model=provider.default_model,
+                    model_docs_url=provider.model_docs_url,
+                )
+                video_spec = translations["HiAPI Video Specification"].format(
+                    seconds=4, resolution="480p", models_url=hiapi_video.MODELS_URL,
+                )
+                self.assertEqual(_markdown_urls(tips), {
+                    f"https://hiapi.ai/en/docs?{tracking}&utm_content=llm_quickstart",
+                    f"https://hiapi.ai/en/models?type=text&{tracking}&utm_content=llm_models",
+                })
+                self.assertEqual(_markdown_urls(video_spec), {
+                    f"https://hiapi.ai/en/models?type=video&{tracking}&utm_content=video_models",
+                })
+
+    def test_useapi_token_label_keeps_mpt_referral_link(self):
+        """useapi.net 的 Token 入口与 Provider 使用同一个带来源参数的地址。"""
+        from app.services import useapi
+
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                label = _load_translation(locale)["useapi.net API Token"]
+                self.assertEqual(_markdown_urls(label), {useapi.TOKEN_URL})
+
     def test_secondary_locales_cover_english_locale(self):
         en_translations = _load_translation("en")
         required_en_keys = _required_translation_keys(en_translations)
@@ -408,9 +787,9 @@ class TestWebuiI18n(unittest.TestCase):
                 self.assertEqual(sorted(ENGLISH_FALLBACK_KEYS & locale_keys), [])
 
     def test_secondary_locales_cover_static_webui_labels(self):
-        tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
         visitor = _TrKeyVisitor()
-        visitor.visit(tree)
+        for source in sorted((ROOT_DIR / "webui").rglob("*.py")):
+            visitor.visit(ast.parse(source.read_text(encoding="utf-8")))
 
         for locale in SECONDARY_LOCALES:
             with self.subTest(locale=locale):
@@ -458,7 +837,7 @@ class TestWebuiI18n(unittest.TestCase):
         self.assertIn("id-ID", support_locales)
 
         voices = json.loads(
-            (ROOT_DIR / "app" / "services" / "data" / "azure_voices.json").read_text(
+            (ROOT_DIR / "app" / "providers" / "tts" / "azure_voices.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -466,6 +845,21 @@ class TestWebuiI18n(unittest.TestCase):
             item["name"] for item in voices if item["name"].startswith("id-ID-")
         }
         self.assertGreaterEqual(len(indonesian_voices), 2)
+
+    def test_script_language_options_include_ukrainian_with_builtin_voices(self):
+        support_locales = _support_locales()
+        self.assertIsNotNone(support_locales)
+        self.assertIn("uk-UA", support_locales)
+
+        voices = json.loads(
+            (ROOT_DIR / "app" / "providers" / "tts" / "azure_voices.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ukrainian_voices = {
+            item["name"] for item in voices if item["name"].startswith("uk-UA-")
+        }
+        self.assertGreaterEqual(len(ukrainian_voices), 2)
 
     def test_locale_files_do_not_redefine_a_translation_key(self):
         """
